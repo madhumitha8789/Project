@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Public Camera Gallery</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+* {
+  box-sizing: border-box;
+  font-family: "Poppins", sans-serif;
+}
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: linear-gradient(135deg, #667eea, #764ba2);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  color: white;
+}
+.container {
+  width: 90%;
+  max-width: 1100px;
+  background: rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(15px);
+  border-radius: 20px;
+  padding: 25px;
+  box-shadow: 0 20px 40px rgba(0,0,0,0.3);
+}
+h1 {
+  text-align: center;
+  margin-bottom: 20px;
+}
+.camera-section {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  justify-content: center;
+}
+video {
+  width: 320px;
+  border-radius: 15px;
+  box-shadow: 0 10px 20px rgba(0,0,0,0.3);
+}
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+button {
+  padding: 12px 18px;
+  border: none;
+  border-radius: 25px;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+  background: linear-gradient(135deg, #ff9a9e, #fad0c4);
+  color: #333;
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 20px rgba(0,0,0,0.3);
+}
+hr {
+  border: none;
+  height: 1px;
+  background: rgba(255,255,255,0.3);
+  margin: 25px 0;
+}
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 15px;
+}
+.gallery img,
+.gallery video {
+  width: 100%;
+  border-radius: 15px;
+  box-shadow: 0 10px 20px rgba(0,0,0,0.3);
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>📷 Public Camera Gallery</h1>
+  <div class="camera-section">
+    <video id="camera" autoplay playsinline></video>
+    <div class="controls">
+      <button onclick="takePhoto()">📸 Capture Photo</button>
+      <button onclick="startRecording()">🎥 Start Recording</button>
+      <button onclick="stopRecording()">⏹ Stop Recording</button>
+    </div>
+  </div>
+  <hr>
+  <h2>🌍 Shared Gallery</h2>
+  <div class="gallery" id="gallery"></div>
+</div>
+<script>
+const CLOUD_NAME = "dzre30ywr";
+const UPLOAD_PRESET = "project";
+const video = document.getElementById("camera");
+const gallery = document.getElementById("gallery");
+let mediaRecorder;
+let recordedChunks = [];
+navigator.mediaDevices.getUserMedia({ video: true, audio: true })
+.then(stream => {
+  video.srcObject = stream;
+  window.stream = stream;
+})
+.catch(() => alert("Camera permission required"));
+function takePhoto() {
+  const canvas = document.createElement("canvas");
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  canvas.getContext("2d").drawImage(video, 0, 0);
+  canvas.toBlob(blob => upload(blob, "image"), "image/jpeg");
+}
+function startRecording() {
+  recordedChunks = [];
+  mediaRecorder = new MediaRecorder(window.stream);
+  mediaRecorder.ondataavailable = e => recordedChunks.push(e.data);
+  mediaRecorder.start();
+}
+function stopRecording() {
+  mediaRecorder.stop();
+  mediaRecorder.onstop = () => {
+    const blob = new Blob(recordedChunks, { type: "video/webm" });
+    upload(blob, "video");
+  };
+}
+function upload(blob, type) {
+  const formData = new FormData();
+  formData.append("file", blob);
+  formData.append("upload_preset", UPLOAD_PRESET);
+  fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/${type}/upload`, {
+    method: "POST",
+    body: formData
+  })
+  .then(res => res.json())
+  .then(data => addToGallery(data.secure_url, type));
+}
+function addToGallery(url, type) {
+  if (type === "image") {
+    gallery.innerHTML += `<img src="${url}">`;
+  } else {
+    gallery.innerHTML += `
+      <video controls>
+        <source src="${url}">
+      </video>`;
+  }
+}
+</script>
+
+</body>
+</html>
