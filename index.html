@@ -2,155 +2,230 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>Public Camera Gallery</title>
+<title>Public Smart Camera Gallery</title>
+
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
+
 <style>
-* {
-  box-sizing: border-box;
-  font-family: "Poppins", sans-serif;
-}
+* { box-sizing: border-box; font-family: "Poppins", sans-serif; }
+
 body {
   margin: 0;
+  background: linear-gradient(135deg, #0f2027, #203a43, #2c5364);
   min-height: 100vh;
-  background: linear-gradient(135deg, #667eea, #764ba2);
   display: flex;
   justify-content: center;
   align-items: center;
   color: white;
 }
+
 .container {
-  width: 90%;
-  max-width: 1100px;
-  background: rgba(255, 255, 255, 0.12);
+  width: 95%;
+  max-width: 1200px;
+  background: rgba(255,255,255,0.12);
   backdrop-filter: blur(15px);
-  border-radius: 20px;
+  border-radius: 25px;
   padding: 25px;
-  box-shadow: 0 20px 40px rgba(0,0,0,0.3);
 }
-h1 {
-  text-align: center;
-  margin-bottom: 20px;
-}
-.camera-section {
+
+h1, h2 { text-align: center; }
+
+.camera-area {
   display: flex;
   flex-wrap: wrap;
-  gap: 20px;
   justify-content: center;
+  gap: 20px;
 }
-video {
+
+video#camera {
   width: 320px;
-  border-radius: 15px;
-  box-shadow: 0 10px 20px rgba(0,0,0,0.3);
+  border-radius: 20px;
 }
+
 .controls {
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
+
 button {
-  padding: 12px 18px;
+  padding: 12px;
+  border-radius: 30px;
   border: none;
-  border-radius: 25px;
-  font-size: 15px;
-  font-weight: 500;
   cursor: pointer;
-  background: linear-gradient(135deg, #ff9a9e, #fad0c4);
-  color: #333;
-  transition: transform 0.2s, box-shadow 0.2s;
+  font-weight: 500;
 }
-button:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 10px 20px rgba(0,0,0,0.3);
+
+.recording {
+  background: red;
+  color: white;
+  animation: pulse 1s infinite;
 }
-hr {
-  border: none;
-  height: 1px;
-  background: rgba(255,255,255,0.3);
-  margin: 25px 0;
+
+@keyframes pulse {
+  0% { box-shadow: 0 0 0 0 rgba(255,0,0,0.7); }
+  70% { box-shadow: 0 0 0 15px rgba(255,0,0,0); }
 }
+
 .gallery {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 15px;
+  margin-top: 20px;
 }
-.gallery img,
-.gallery video {
-  width: 100%;
+
+.card {
+  background: rgba(255,255,255,0.15);
   border-radius: 15px;
-  box-shadow: 0 10px 20px rgba(0,0,0,0.3);
+  padding: 10px;
+}
+
+.card img, .card video {
+  width: 100%;
+  border-radius: 12px;
+}
+
+.actions {
+  display: flex;
+  justify-content: space-around;
+  margin-top: 8px;
+}
+
+.actions button {
+  padding: 6px 10px;
+  font-size: 12px;
 }
 </style>
 </head>
+
 <body>
+
 <div class="container">
-  <h1>📷 Public Camera Gallery</h1>
-  <div class="camera-section">
+  <h1>📸 Public Smart Camera App</h1>
+
+  <div class="camera-area">
     <video id="camera" autoplay playsinline></video>
+
     <div class="controls">
-      <button onclick="takePhoto()">📸 Capture Photo</button>
-      <button onclick="startRecording()">🎥 Start Recording</button>
-      <button onclick="stopRecording()">⏹ Stop Recording</button>
+      <button onclick="capturePhoto()">📷 Capture</button>
+      <button id="recBtn" onclick="startRecording()">🎥 Record</button>
+      <button onclick="stopRecording()">⏹ Stop</button>
     </div>
   </div>
-  <hr>
-  <h2>🌍 Shared Gallery</h2>
+
+  <h2>🌍 Shared Gallery (All Devices)</h2>
   <div class="gallery" id="gallery"></div>
 </div>
+
+<!-- Firebase -->
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+
 <script>
+/* 🔑 CONFIG */
 const CLOUD_NAME = "dzre30ywr";
 const UPLOAD_PRESET = "project";
-const video = document.getElementById("camera");
+
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_PROJECT.firebaseapp.com",
+  projectId: "YOUR_PROJECT_ID"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+const camera = document.getElementById("camera");
 const gallery = document.getElementById("gallery");
+const recBtn = document.getElementById("recBtn");
+
 let mediaRecorder;
-let recordedChunks = [];
+let chunks = [];
+
+/* Camera access */
 navigator.mediaDevices.getUserMedia({ video: true, audio: true })
 .then(stream => {
-  video.srcObject = stream;
+  camera.srcObject = stream;
   window.stream = stream;
-})
-.catch(() => alert("Camera permission required"));
-function takePhoto() {
+});
+
+/* Capture photo */
+function capturePhoto() {
   const canvas = document.createElement("canvas");
-  canvas.width = video.videoWidth;
-  canvas.height = video.videoHeight;
-  canvas.getContext("2d").drawImage(video, 0, 0);
+  canvas.width = camera.videoWidth;
+  canvas.height = camera.videoHeight;
+  canvas.getContext("2d").drawImage(camera, 0, 0);
   canvas.toBlob(blob => upload(blob, "image"), "image/jpeg");
 }
+
+/* Video recording */
 function startRecording() {
-  recordedChunks = [];
+  chunks = [];
   mediaRecorder = new MediaRecorder(window.stream);
-  mediaRecorder.ondataavailable = e => recordedChunks.push(e.data);
+  mediaRecorder.ondataavailable = e => chunks.push(e.data);
   mediaRecorder.start();
+  recBtn.classList.add("recording");
 }
+
 function stopRecording() {
+  if (!mediaRecorder) return;
   mediaRecorder.stop();
+  recBtn.classList.remove("recording");
+
   mediaRecorder.onstop = () => {
-    const blob = new Blob(recordedChunks, { type: "video/webm" });
+    const blob = new Blob(chunks, { type: "video/webm" });
     upload(blob, "video");
   };
 }
+
+/* Upload to Cloudinary + Save URL */
 function upload(blob, type) {
-  const formData = new FormData();
-  formData.append("file", blob);
-  formData.append("upload_preset", UPLOAD_PRESET);
+  const fd = new FormData();
+  fd.append("file", blob);
+  fd.append("upload_preset", UPLOAD_PRESET);
+
   fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/${type}/upload`, {
     method: "POST",
-    body: formData
+    body: fd
   })
   .then(res => res.json())
-  .then(data => addToGallery(data.secure_url, type));
+  .then(data => {
+    db.collection("media").add({
+      url: data.secure_url,
+      type: type,
+      time: Date.now()
+    });
+  });
 }
-function addToGallery(url, type) {
-  if (type === "image") {
-    gallery.innerHTML += `<img src="${url}">`;
-  } else {
+
+/* Load shared gallery for ALL devices */
+db.collection("media").orderBy("time", "desc")
+.onSnapshot(snapshot => {
+  gallery.innerHTML = "";
+  snapshot.forEach(doc => {
+    const m = doc.data();
     gallery.innerHTML += `
-      <video controls>
-        <source src="${url}">
-      </video>`;
-  }
+      <div class="card">
+        ${m.type === "image"
+          ? `<img src="${m.url}">`
+          : `<video controls src="${m.url}"></video>`}
+        <div class="actions">
+          <button onclick="window.open('${m.url}')">🔗</button>
+          <button onclick="download('${m.url}')">⬇</button>
+        </div>
+      </div>`;
+  });
+});
+
+/* Download */
+function download(url) {
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "media";
+  a.click();
 }
 </script>
 
 </body>
 </html>
+
